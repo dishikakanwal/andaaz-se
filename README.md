@@ -32,8 +32,9 @@ Upload a recording, and you get a recipe card where:
 | ⚠️ **check with the cook** | The app is not sure, so ask her |
 | 👀 **The cook's cue** | How *she* knows it's ready, in her own words |
 | 💡 **AI tip** | A suggestion from the AI, clearly labelled, never mixed up with her words |
-| ▶ **Hear the cook say this** | Plays the exact moment in the recording for that step |
-| ❓ **Questions to ask the cook** | Everything the recording left unclear |
+| ▶ **Hear her say it** | Plays the exact moment in the recording for that step |
+| ❓ **Ask the cook** | Everything the recording left unclear |
+| ✅ **How the recipe was made** | Which tools the agent used, and an honesty check of the recipe against the recording |
 
 ---
 
@@ -49,19 +50,28 @@ Upload a recording, and you get a recipe card where:
 ## How it works
 
 ```
-📱 Phone recording
+📱 Phone recording (Hinglish, while she cooks)
       │
       ▼
-🎧 Speech-to-text (Whisper)          → writes down what the cook said, with timestamps
+🎧 Speech-to-text (Whisper large-v3)   → what she said, with timestamps
       │
       ▼
-✍️  You check and correct it          → fix misheard words in Hinglish
+✍️  You check and correct it            → fix misheard words in plain Hinglish
       │
       ▼
-🤖 Strands Agent (AWS open source)   → turns the talk into a structured recipe
+🤖 Strands Agent (AWS open source)
+      ├─ tool: household_measures       → "1 katori", "ek mutthi" → beginner estimate from our own table
+      ├─ tool: find_in_recording        → finds when she said each step (for "Hear her say it")
+      └─ returns a recipe in a fixed format (Pydantic schema)
       │
       ▼
-🍲 Recipe card in the browser (Streamlit)
+✅ Honesty check (plain code, no AI)    → is every step in the recording? was every exact amount really said?
+      │
+      ▼
+🍲 Recipe card in the browser (FastAPI + HTML/CSS/JS)
+      │
+      ▼
+☁️ Amazon S3                            → recording + transcript + recipe saved to the family recipe book
 ```
 
 ---
@@ -70,9 +80,13 @@ Upload a recording, and you get a recipe card where:
 
 The hackathon counts AWS open-source tools as well as AWS cloud services, and scores local and deployed projects the same.
 
-- **[Strands Agents](https://strandsagents.com)**, AWS's open-source framework for building AI agents, is the brain of the app. It reads the messy transcript and returns a recipe in a fixed format (ingredients, steps, cues, questions), checked against a Pydantic schema, and it retries if the AI's answer doesn't fit that format.
-- **Why Strands:** it lets the same agent code run on different models. Today it uses a free model on Groq; switching to Amazon Bedrock means swapping only the model object, not the agent logic.
-- **Ready for Amazon S3:** `app/storage.py` saves each recording, transcript and recipe to an S3 bucket and powers a "Family recipe book" sidebar. It switches on when `S3_BUCKET` is set in `.env`. I could not enable it for the demo because creating an AWS account needed a payment method.
+**[Strands Agents](https://strandsagents.com)**, AWS's open-source framework for building AI agents, is the core of Andaaz Se (`app/recipe_agent.py`, `app/agent_tools.py`):
+
+- **The agent uses tools instead of guessing.** Before writing the recipe, it calls `household_measures` to turn kitchen words like "katori" or "chutki" into a beginner estimate from a table we wrote, and `find_in_recording` to find the moment the cook said each step. Both are plain Python functions turned into tools with Strands' `@tool` decorator.
+- **Structured output.** Strands returns the recipe as a validated Pydantic object (ingredients, steps, cues, questions), and the app retries if the model's answer doesn't fit.
+- **You can see the agent work.** The "How the recipe was made" panel lists every tool call the agent made, read from the Strands conversation history.
+- **Why Strands:** the same agent code runs on any model. Today it uses a free model on Groq; moving to Amazon Bedrock means changing only the model object, not the agent or its tools.
+- **Amazon S3 keeps the family recipe book.** Every time a recipe is made, the original recording, its transcript and the recipe are saved to a private S3 bucket in Mumbai (`ap-south-1`), under `recordings/`, `transcripts/` and `recipes/` (`app/storage.py`). The app uses a separate IAM user that can only read and write that one bucket. The recipe card shows "☁️ Saved to Amazon S3". S3 is optional: without `S3_BUCKET` in `.env`, the app still works and saves locally.
 
 ---
 
@@ -85,6 +99,8 @@ The hackathon counts AWS open-source tools as well as AWS cloud services, and sc
 **3. The same recording gave different results.** Speech-to-text gave a slightly different transcript on each run, and once added the word "subscribe", which nobody said. Each recording is now transcribed once and saved, so results stay the same, and the AI is told to ignore such phrases.
 
 **4. The AI made up cooking cues.** An early version showed "when the sugar dissolves" as if the cook had said it. Now the cook's cues and AI tips are shown separately.
+
+**5. Trusting the AI's answer.** Telling a model "don't invent things" is not proof. So after the agent finishes, plain code (no AI) checks the recipe against the recording: every step must match words the cook really said, and every "exact" amount must be heard in the recording. Anything that fails is flagged on the card.
 
 ---
 
@@ -114,7 +130,7 @@ Tested on real recordings. "Invented" means the app added something the cook nev
 
 ## Credits
 
-Built with Strands Agents, Streamlit, Pydantic and the Groq Python SDK. Recordings are used with the speaker's permission.
+Built with Strands Agents, FastAPI, Streamlit, Pydantic and the Groq Python SDK. Recordings are used with the speaker's permission.
 
 ---
 
@@ -131,10 +147,12 @@ pip install -r requirements.txt
 copy .env.example .env          # Mac/Linux: cp .env.example .env
 ```
 
-Open `.env` and paste your Groq key after `GROQ_API_KEY=`. Then:
+Open `.env` and paste your Groq key after `GROQ_API_KEY=`. Then start the app:
 
 ```bash
-streamlit run app/streamlit_app.py
+.venv\Scripts\python.exe -m uvicorn server:app --app-dir app --port 8000
 ```
 
-Your browser opens the app. Try it with `samples/chai.wav`.
+Open http://localhost:8000 and click **"Try it with a sample: making chai"**.
+
+A simpler backup version also exists: `streamlit run app/streamlit_app.py`.
