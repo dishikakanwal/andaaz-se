@@ -1,0 +1,5 @@
+groq
+python-dotenv
+strands-agents[openai]
+pydantic
+streamlit
