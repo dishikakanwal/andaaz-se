@@ -3,3 +3,7 @@ python-dotenv
 strands-agents[openai]
 pydantic
 streamlit
+boto3
+fastapi
+uvicorn
+python-multipart
