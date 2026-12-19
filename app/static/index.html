@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Andaaz Se · Recipes in her own words</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">🍲 <span>Andaaz Se</span></a>
+    <div class="nav-links">
+      <a href="#start">New recipe</a>
+      <a href="#book">Recipe book</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Winter kitchen stories</p>
+      <h1>Recipes in<br><em>her own words.</em></h1>
+      <p class="hindi">"घी अंदाज़ से डालो, जब तक खुशबू न आए।"</p>
+      <p class="lede">Record your mom or nani talking while she cooks. Andaaz Se turns it into a recipe you can follow from your hostel kitchen, and stays honest about every "thoda sa".</p>
+      <a class="btn primary big" href="#start">Start with a recording</a>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 420 380" class="kadhai">
+        <g fill="none" stroke="#3A2A1C" stroke-width="4" stroke-linecap="round" class="steam-lines">
+          <path d="M160 120 c-14 -18 14 -30 0 -48 c-12 -16 10 -26 2 -40"/>
+          <path d="M210 112 c-14 -18 14 -30 0 -48 c-12 -16 10 -26 2 -40"/>
+          <path d="M260 120 c-14 -18 14 -30 0 -48 c-12 -16 10 -26 2 -40"/>
+        </g>
+        <ellipse cx="210" cy="338" rx="150" ry="16" fill="#E8D8C0"/>
+        <path d="M58 196 q-34 -6 -30 22 q4 20 36 12" fill="none" stroke="#3A2A1C" stroke-width="6" stroke-linecap="round"/>
+        <path d="M362 196 q34 -6 30 22 q-4 20 -36 12" fill="none" stroke="#3A2A1C" stroke-width="6" stroke-linecap="round"/>
+        <path d="M52 190 Q62 322 210 326 Q358 322 368 190 Z" fill="#5B3D2A" stroke="#3A2A1C" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M86 236 Q120 300 210 304" fill="none" stroke="#7A5440" stroke-width="6" stroke-linecap="round"/>
+        <ellipse cx="210" cy="190" rx="160" ry="38" fill="#3A2A1C"/>
+        <ellipse cx="210" cy="188" rx="146" ry="30" fill="#E0662A" stroke="#3A2A1C" stroke-width="4"/>
+        <path d="M110 186 q30 -14 60 -2 q30 10 60 -4 q30 -12 66 4" fill="none" stroke="#F08A43" stroke-width="5" stroke-linecap="round"/>
+        <g stroke="#3A2A1C" stroke-width="2.5">
+          <rect x="150" y="176" width="16" height="9" rx="4" fill="#F6E2B3" transform="rotate(-20 158 180)"/>
+          <rect x="236" y="194" width="16" height="9" rx="4" fill="#F6E2B3" transform="rotate(15 244 198)"/>
+          <rect x="280" y="174" width="14" height="8" rx="4" fill="#F6E2B3" transform="rotate(-8 287 178)"/>
+          <circle cx="196" cy="198" r="5" fill="#9CB863"/>
+          <circle cx="262" cy="182" r="4.5" fill="#9CB863"/>
+          <circle cx="130" cy="196" r="4.5" fill="#9CB863"/>
+        </g>
+        <g transform="rotate(28 300 150)">
+          <rect x="292" y="30" width="16" height="150" rx="8" fill="#D9A066" stroke="#3A2A1C" stroke-width="4"/>
+          <ellipse cx="300" cy="186" rx="22" ry="30" fill="#D9A066" stroke="#3A2A1C" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+  </header>
+
+  <section class="how">
+    <div class="how-item"><div class="how-icon">🎙️</div><h3>Record</h3><p>Phone in the kitchen. She talks, you listen.</p></div>
+    <div class="how-item"><div class="how-icon">👂</div><h3>Check</h3><p>Fix any misheard words, in Hinglish.</p></div>
+    <div class="how-item"><div class="how-icon">📖</div><h3>Cook</h3><p>A clear recipe, with her voice on every step.</p></div>
+  </section>
+
+  <main id="start" class="panel">
+    <section id="step-upload" class="stage">
+      <div class="stage-head"><span class="stage-num">1</span><h2>Add a cooking recording</h2></div>
+      <label id="drop" class="drop">
+        <input id="file" type="file" accept=".wav,.m4a,.mp3,.ogg,.webm,.mp4,.flac" hidden>
+        <div class="drop-icon">🎧</div>
+        <div><strong>Drop an audio file here</strong> or click to choose</div>
+        <div class="muted">wav, m4a or mp3 · up to 25 MB</div>
+      </label>
+      <div class="or">or</div>
+      <button id="sample" class="btn ghost">Try it with a sample: making chai ☕</button>
+    </section>
+
+    <section id="step-loading" class="stage hidden">
+      <div class="loader">
+        <div class="pot"><div class="steam"><span></span><span></span><span></span></div>🍲</div>
+        <p id="loading-text">Listening to the cook…</p>
+      </div>
+    </section>
+
+    <section id="step-review" class="stage hidden">
+      <div class="stage-head"><span class="stage-num">2</span><h2>Check what we heard</h2></div>
+      <p class="muted">Speech recognition mishears words sometimes. Fix them here, or just write a correction below in plain Hinglish.</p>
+      <audio id="review-audio" controls></audio>
+      <label class="field-label" for="transcript">Transcript</label>
+      <textarea id="transcript" rows="7"></textarea>
+      <label class="field-label" for="notes">Corrections or notes <span class="muted">(any language)</span></label>
+      <textarea id="notes" rows="3" placeholder="For example:&#10;kutawa darakh = kuta hua adrak&#10;chammach matlab chhota chammach"></textarea>
+      <div class="row">
+        <button id="restart" class="btn ghost">Start over</button>
+        <button id="make" class="btn primary">Cook up the recipe →</button>
+      </div>
+    </section>
+
+    <div id="error" class="error hidden"></div>
+  </main>
+
+  <article id="recipe" class="recipe hidden"></article>
+
+  <section id="book" class="book">
+    <h2>Family recipe book</h2>
+    <div id="book-list" class="book-list"><p class="muted">No recipes yet. Your first one will appear here.</p></div>
+  </section>
+
+  <footer class="footer">
+    <p>Built for AWS Winter Hacks 2026 · Recipe agent powered by <strong>Strands Agents</strong>, AWS's open-source agent SDK</p>
+  </footer>
+
+  <audio id="player" preload="auto"></audio>
+  <script src="/app.js"></script>
+</body>
+</html>
