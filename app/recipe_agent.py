@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from strands import Agent
 from strands.models.openai import OpenAIModel
 
+from agent_tools import agent_steps, honesty_check, make_tools
+
 # ---------------------------------------------------------------------------
 # SCHEMA: the heart of the project. Draft by Claude; YOU must review and own
 # every field. An interviewer will ask why each one exists.
@@ -80,10 +82,14 @@ Rules:
 11. Speech recognition sometimes inserts phrases nobody said (e.g. "subscribe", "thanks for watching"). Ignore them.
 12. Read the WHOLE transcript before deciding an amount: if the cook repeats or confirms a number elsewhere (e.g. "do daane ... only two"), use it.
 13. Keep separate actions as separate steps, in the cook's order. Do not merge "boil water and tea" with "add ginger when boiling".
+
+Tools (use them before you write the recipe):
+14. Call household_measures ONCE with every household or vague measure the cook used (chammach, katori, mutthi, chutki, thoda sa, inch...). Base beginner_estimate on its answers, not on your own guess.
+15. Call find_in_recording ONCE with the cook's original words for every step. Use the returned start_sec. If a phrase is not found, re-check that step: do not keep a step the cook never said.
 """
 
 
-def build_agent() -> Agent:
+def build_agent(tools: list | None = None) -> Agent:
     load_dotenv()
     model = OpenAIModel(
         client_args={
@@ -94,7 +100,7 @@ def build_agent() -> Agent:
         model_id=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         params={"temperature": 0.2, "max_tokens": 4000},
     )
-    return Agent(model=model, system_prompt=SYSTEM_PROMPT, callback_handler=None)
+    return Agent(model=model, system_prompt=SYSTEM_PROMPT, tools=tools or [], callback_handler=None)
 
 
 def format_transcript(transcript: dict) -> str:
@@ -103,24 +109,42 @@ def format_transcript(transcript: dict) -> str:
     return "\n".join(lines) or transcript["text"]
 
 
-def transcript_to_recipe(transcript: dict) -> Recipe:
+def _run_agent(transcript: dict):
+    """Run the Strands agent (with its tools). Returns (Recipe, agent)."""
     prompt = (
         "Full transcript (may have been corrected by the user; trust it over the timestamped version):\n"
         + transcript["text"].strip()
         + "\n\nOriginal machine transcript with timestamps (use only for start_sec):\n"
         + format_transcript(transcript)
     )
+    segments = transcript.get("segments", [])
     # The model sometimes returns JSON that doesn't match the schema; Groq then
     # rejects it. Retry a couple of times with a fresh agent before giving up.
     last_error = None
     for attempt in range(3):
         try:
-            result = build_agent()(prompt, structured_output_model=Recipe)
-            return result.structured_output
+            agent = build_agent(make_tools(segments))
+            result = agent(prompt, structured_output_model=Recipe)
+            return result.structured_output, agent
         except Exception as e:  # noqa: BLE001
             last_error = e
             print(f"Attempt {attempt + 1} failed: {str(e)[:200]}")
     raise last_error
+
+
+def transcript_to_recipe(transcript: dict) -> Recipe:
+    """Recipe only (used by the Streamlit backup UI)."""
+    return _run_agent(transcript)[0]
+
+
+def build_recipe(transcript: dict) -> dict:
+    """Recipe + what the agent did + the code-only honesty check (used by the web UI)."""
+    recipe, agent = _run_agent(transcript)
+    segments = transcript.get("segments", [])
+    data = recipe.model_dump()
+    data["checks"] = honesty_check(data, segments, transcript["text"])
+    data["agent_steps"] = agent_steps(agent.messages, segments)
+    return data
 
 
 if __name__ == "__main__":
@@ -129,14 +153,13 @@ if __name__ == "__main__":
     with open("outputs/transcript.json", encoding="utf-8") as f:
         transcript = json.load(f)
     try:
-        recipe = transcript_to_recipe(transcript)
+        data = build_recipe(transcript)
     except Exception:
         # Save the full error so Claude can read it from the folder
         with open("outputs/last_error.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
         print("Failed. Full error saved to outputs/last_error.txt")
         raise
-    data = recipe.model_dump()
     print(json.dumps(data, ensure_ascii=False, indent=2))
     with open("outputs/recipe.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from recipe_agent import transcript_to_recipe
+from recipe_agent import build_recipe
 from transcribe import transcribe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,7 +116,7 @@ def recipe_endpoint(req: RecipeRequest):
     if req.notes.strip():
         text += "\n\nCorrections from the user (these override the transcript):\n" + req.notes.strip()
     try:
-        recipe = transcript_to_recipe({**transcript, "text": text}).model_dump()
+        recipe = build_recipe({**transcript, "text": text})
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"The recipe agent failed: {e}") from e
     recipe["id"] = req.id
