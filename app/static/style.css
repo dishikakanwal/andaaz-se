@@ -150,6 +150,16 @@ audio { width: 100%; margin: .6rem 0; }
 .sticky:nth-child(3n+2) { background: #FDE3D3; transform: rotate(1deg); }
 .sticky:nth-child(3n) { background: #E3F1E0; transform: rotate(-1deg); }
 
+.cue.warn { background: #FDE3E3; color: #9B2C2C; }
+.agent { margin-top: 2.4rem; }
+.agent h3 { font-size: 1.6rem; margin: 0 0 .3rem; }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.tool { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; }
+.tool-name { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-weight: 600; font-size: .92rem; color: var(--terracotta-dark); }
+.tool ul { margin: .5rem 0 0; padding-left: 1.1rem; font-size: .93rem; }
+.tool li { margin: .25rem 0; }
+.tool p { margin: .4rem 0 0; }
+
 details.behind { margin-top: 2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem; }
 details.behind summary { cursor: pointer; font-weight: 600; }
 .mis { font-family: 'Noto Sans Devanagari', sans-serif; margin: .3rem 0; }

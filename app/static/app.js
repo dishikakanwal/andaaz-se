@@ -79,9 +79,12 @@ $("make").addEventListener("click", async () => {
 });
 
 function ingredientHTML(ing, idx) {
-  const amount = [ing.amount, ing.unit].filter(Boolean).join(" ") || "—";
+  // skip the unit if the amount already says it ("half cup" + "cup")
+  const unit = ing.unit && !String(ing.amount || "").toLowerCase().includes(ing.unit.toLowerCase()) ? ing.unit : "";
+  const amount = [ing.amount, unit].filter(Boolean).join(" ") || "—";
   let chips = `<span class="chip ${esc(ing.precision)}">${esc(LABEL[ing.precision] || ing.precision)}</span>`;
-  if (ing.needs_confirmation) chips += `<span class="chip check">⚠ check with the cook</span>`;
+  if (ing.amount_heard === false) chips += `<span class="chip check">amount not heard in recording</span>`;
+  else if (ing.needs_confirmation) chips += `<span class="chip check">⚠ check with the cook</span>`;
   const est = ing.beginner_estimate ? `<div class="est">Beginner start: ${esc(ing.beginner_estimate)}</div>` : "";
   return `<label class="ing" for="ing-${idx}">
     <input type="checkbox" id="ing-${idx}">
@@ -103,8 +106,34 @@ function stepHTML(step) {
     <div>
       <div class="step-text">${esc(step.instruction)}</div>
       ${cue}${tip}
+      ${step.heard === false ? `<div class="cue warn">⚠ Couldn't find these words in the recording. Check this step with the cook.</div>` : ""}
       <div class="step-foot"><span class="quote">“${esc(step.raw_quote)}”</span>${play}</div>
     </div></div>`;
+}
+
+function agentHTML(r) {
+  const steps = r.agent_steps || [];
+  const c = r.checks;
+  if (!steps.length && !c) return "";
+  const rows = steps.map((st) => {
+    if (st.tool === "household_measures") {
+      return `<div class="tool"><div class="tool-name">🥄 household_measures</div>
+        <p class="muted">The agent looked up her kitchen measures instead of guessing:</p>
+        <ul>${st.results.map((x) => `<li><b>${esc(x.asked)}</b> → ${esc(x.answer)}</li>`).join("")}</ul></div>`;
+    }
+    const found = st.results.filter((x) => x.found).length;
+    return `<div class="tool"><div class="tool-name">🎧 find_in_recording</div>
+      <p class="muted">The agent looked up ${st.results.length} of her phrases in the recording to time each step: <b>${found}</b> matched on the first try. The honesty check below re-checks the final steps.</p></div>`;
+  }).join("");
+  const check = c ? `<div class="tool"><div class="tool-name">✅ Honesty check (plain code, no AI)</div>
+      <ul>
+        <li><b>${c.steps_found_in_recording} of ${c.steps_total}</b> steps match words she actually said</li>
+        <li><b>${c.exact_amounts_checked}</b> exact amount${c.exact_amounts_checked === 1 ? "" : "s"} checked against the recording${c.amounts_not_heard.length
+          ? `, <b>${c.amounts_not_heard.length}</b> not heard: ${c.amounts_not_heard.map(esc).join(", ")}` : ", all heard"}</li>
+      </ul></div>` : "";
+  return `<section class="agent"><h3>How the recipe was made</h3>
+    <p class="muted">A Strands agent (AWS open source) wrote this recipe. Before writing, it called these tools:</p>
+    <div class="tools">${rows || "<p class='muted'>The agent called no tools this time.</p>"}${check}</div></section>`;
 }
 
 function renderRecipe(r) {
@@ -143,6 +172,7 @@ function renderRecipe(r) {
       </section>
     </div>
     ${questions ? `<section class="ask"><h3>Ask the cook</h3><p class="muted">The recording left these unclear. Ask her next time you call home.</p><div class="notes">${questions}</div></section>` : ""}
+    ${agentHTML(r)}
     <details class="behind"><summary>Behind the scenes</summary>
       <p class="muted">Words the speech recogniser probably misheard:</p>${mis}
       <p class="muted">The recipe was built by a Strands agent and checked against a fixed recipe schema.</p>
