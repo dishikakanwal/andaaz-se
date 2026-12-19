@@ -68,8 +68,11 @@ Upload a recording, and you get a recipe card where:
 
 ## Where AWS fits
 
-- **[Strands Agents](https://strandsagents.com)** is AWS's open-source framework for building AI agents. It is the brain of the app: it reads the messy transcript and returns a recipe in a fixed format (ingredients, steps, cues, questions), and it retries if the AI's answer doesn't fit that format.
-- [Add any AWS cloud services you use, and why]
+The hackathon counts AWS open-source tools as well as AWS cloud services, and scores local and deployed projects the same.
+
+- **[Strands Agents](https://strandsagents.com)**, AWS's open-source framework for building AI agents, is the brain of the app. It reads the messy transcript and returns a recipe in a fixed format (ingredients, steps, cues, questions), checked against a Pydantic schema, and it retries if the AI's answer doesn't fit that format.
+- **Why Strands:** it lets the same agent code run on different models. Today it uses a free model on Groq; switching to Amazon Bedrock means swapping only the model object, not the agent logic.
+- **Ready for Amazon S3:** `app/storage.py` saves each recording, transcript and recipe to an S3 bucket and powers a "Family recipe book" sidebar. It switches on when `S3_BUCKET` is set in `.env`. I could not enable it for the demo because creating an AWS account needed a payment method.
 
 ---
 
