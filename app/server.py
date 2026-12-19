@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import storage
 from recipe_agent import build_recipe
 from transcribe import transcribe
 
@@ -120,9 +121,24 @@ def recipe_endpoint(req: RecipeRequest):
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"The recipe agent failed: {e}") from e
     recipe["id"] = req.id
+    if storage.enabled():
+        # Keep the family recipe book in Amazon S3: audio + transcript + recipe
+        try:
+            audio_path = _audio_path(req.id)
+            with open(audio_path, "rb") as f:
+                audio_bytes = f.read()
+            recipe["saved_to"] = storage.save(req.id, audio_bytes, os.path.splitext(audio_path)[1],
+                                              transcript, recipe)
+        except Exception as e:  # noqa: BLE001
+            recipe["save_error"] = f"Could not save to S3: {e}"
     with open(os.path.join(RECIPE_DIR, f"{req.id}.json"), "w", encoding="utf-8") as f:
         json.dump(recipe, f, ensure_ascii=False, indent=2)
     return recipe
+
+
+@app.get("/api/storage")
+def storage_status():
+    return {"s3": storage.enabled(), "bucket": storage.BUCKET if storage.enabled() else None}
 
 
 @app.get("/api/recipes")

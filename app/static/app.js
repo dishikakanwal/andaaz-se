@@ -133,6 +133,7 @@ function agentHTML(r) {
       </ul></div>` : "";
   return `<section class="agent"><h3>How the recipe was made</h3>
     <p class="muted">A Strands agent (AWS open source) wrote this recipe. Before writing, it called these tools:</p>
+    ${r.saved_to ? `<p class="muted">The recording, transcript and recipe are stored in Amazon S3 at <code>${esc(r.saved_to)}</code>.</p>` : ""}
     <div class="tools">${rows || "<p class='muted'>The agent called no tools this time.</p>"}${check}</div></section>`;
 }
 
@@ -150,7 +151,9 @@ function renderRecipe(r) {
         <span>🧺 <b>${r.ingredients.length}</b> ingredients</span>
         <span>👩‍🍳 <b>${r.steps.length}</b> steps</span>
         <span>⚠️ <b>${toCheck}</b> to check with the cook</span>
+        ${r.saved_to ? `<span title="${esc(r.saved_to)}">☁️ Saved to <b>Amazon S3</b></span>` : ""}
       </div>
+      ${r.save_error ? `<p class="muted">${esc(r.save_error)}</p>` : ""}
       <div class="legend">
         <span class="chip exact">exact: she said a clear amount</span>
         <span class="chip approximate">approximate: household measure</span>
