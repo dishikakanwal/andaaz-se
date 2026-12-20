@@ -61,11 +61,11 @@ Upload a recording, and you get a recipe card where:
       ▼
 🤖 Strands Agent (AWS open source)
       ├─ tool: household_measures       → "1 katori", "ek mutthi" → beginner estimate from our own table
-      ├─ tool: find_in_recording        → finds when she said each step (for "Hear her say it")
       └─ returns a recipe in a fixed format (Pydantic schema)
       │
       ▼
-✅ Honesty check (plain code, no AI)    → is every step in the recording? was every exact amount really said?
+✅ Honesty check (plain code, no AI)    → finds every step in the recording (and times it for "Hear her say it"),
+                                          checks every exact amount was really said, flags ingredients she never named
       │
       ▼
 🍲 Recipe card in the browser (FastAPI + HTML/CSS/JS)
@@ -82,10 +82,11 @@ The hackathon counts AWS open-source tools as well as AWS cloud services, and sc
 
 **[Strands Agents](https://strandsagents.com)**, AWS's open-source framework for building AI agents, is the core of Andaaz Se (`app/recipe_agent.py`, `app/agent_tools.py`):
 
-- **The agent uses tools instead of guessing.** Before writing the recipe, it calls `household_measures` to turn kitchen words like "katori" or "chutki" into a beginner estimate from a table we wrote, and `find_in_recording` to find the moment the cook said each step. Both are plain Python functions turned into tools with Strands' `@tool` decorator.
+- **The agent uses a tool instead of guessing.** Before writing the recipe, it calls `household_measures` (a plain Python function turned into a tool with Strands' `@tool` decorator) to turn kitchen words like "bada chammach" or "chutki" into a beginner estimate from a table we wrote.
+- **Its answer is checked, not trusted.** After the agent finishes, plain code searches the recording for each step's quote (`find_in_recording`), checks the amounts, and flags anything she never said. (`find_in_recording` started as a second agent tool, but on a 3-minute recording the extra round trip went over Groq's free limit of 8,000 tokens a minute, so it now runs in code.)
 - **Structured output.** Strands returns the recipe as a validated Pydantic object (ingredients, steps, cues, questions), and the app retries if the model's answer doesn't fit.
 - **You can see the agent work.** The "How the recipe was made" panel lists every tool call the agent made, read from the Strands conversation history.
-- **Why Strands:** the same agent code runs on any model. Today it uses a free model on Groq; moving to Amazon Bedrock means changing only the model object, not the agent or its tools.
+- **Why Strands:** the same agent code runs on any model. It uses a free model on Groq by default. Setting `MODEL_PROVIDER=bedrock` in `.env` swaps only the model object to Amazon Bedrock (Amazon Nova 2 Lite), with the agent and its tools unchanged (`build_model()` in `app/recipe_agent.py`). I tried this on 20 Dec, but my new Free-plan AWS account returned "Operation not allowed" for Bedrock, so the demo runs on Groq. Recipes made from now on show which model wrote them.
 - **Amazon S3 keeps the family recipe book.** Every time a recipe is made, the original recording, its transcript and the recipe are saved to a private S3 bucket in Mumbai (`ap-south-1`), under `recordings/`, `transcripts/` and `recipes/` (`app/storage.py`). The app uses a separate IAM user that can only read and write that one bucket. The recipe card shows "☁️ Saved to Amazon S3". S3 is optional: without `S3_BUCKET` in `.env`, the app still works and saves locally.
 
 ---
@@ -106,12 +107,18 @@ The hackathon counts AWS open-source tools as well as AWS cloud services, and sc
 
 ## How well does it work?
 
-Tested on real recordings. "Invented" means the app added something the cook never said.
+Tested on two real recordings. "Invented" means the app added something the cook never said.
 
-| Recording | Ingredients the cook mentioned | Captured correctly | Missed | Invented |
-|---|---|---|---|---|
-| Chai (my voice, 74 s) | [ ] | [ ] | [ ] | [ ] |
-| Gajar ka halwa (my mom) | [ ] | [ ] | [ ] | [ ] |
+| Recording | Ingredients the cook named | Captured with her amount | Missed | Invented by the AI | Steps found in the recording |
+|---|---|---|---|---|---|
+| Chai, my voice, 74 s | 6 | 6 | 0 | 0 | 9 of 9 |
+| Gajar ka halwa, my mom, 3 min 15 s | 8 | 8 | 0 | 1 ("water as needed"), **flagged by the honesty check** | 14 of 14 |
+
+What the halwa test showed (3 runs on the same recording):
+- **Speech-to-text** (Whisper) got every number right (1 kilo, 2 bade chammach, 1 cup / 200 g, 250 g, 2 chammach), but misheard about 8 words ("काजर" for गाजर, "कीपी खल जाए" for घी पिघल जाए, "विटा" for बेटा) and **lost 15 seconds** (1:27 to 1:42, two cooking steps). Typing those back in the Hinglish corrections box fixed all of it.
+- **Run 1** (no corrections): all 8 ingredients and amounts right, but the two lost steps were missing, and "bada chammach" was turned into teaspoons because the measures table did not know Hindi spellings like "चमबच". Fixed.
+- **Run 2** (with corrections): the AI retyped the cook's quotes in Roman Hinglish, so the honesty check could not find them in the recording. Fixed by telling it to copy quotes exactly and by marking such steps "not checked" instead of raising false alarms.
+- **Final run:** the AI dropped the number in "दो बड़े चम्मच" and added water as an ingredient. The code now reads the number back from her words, and the honesty check flagged the water on the card.
 
 ---
 
@@ -120,6 +127,9 @@ Tested on real recordings. "Invented" means the app added something the cook nev
 - It only hears the recording. If the cook shows an amount with her hand ("itna"), the app can't see it.
 - Background noise (pressure cooker, exhaust fan) makes speech-to-text worse.
 - Beginner starting points are suggestions, not the cook's measurements. That's why they are flagged.
+- The AI's answer changes a little between runs (once sugar was "exact", once "approximate"). The honesty check catches invented amounts and ingredients, but not every wording change.
+- Hindi speech-to-text loses or mishears some words, so the check-and-correct step matters. Tested on only two recordings so far.
+- On Groq's free plan (8,000 tokens a minute), a 3-minute recording takes about a minute to turn into a recipe.
 
 ---
 
