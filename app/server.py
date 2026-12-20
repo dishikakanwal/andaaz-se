@@ -117,7 +117,7 @@ def recipe_endpoint(req: RecipeRequest):
     if req.notes.strip():
         text += "\n\nCorrections from the user (these override the transcript):\n" + req.notes.strip()
     try:
-        recipe = build_recipe({**transcript, "text": text})
+        recipe = build_recipe({**transcript, "text": text, "original_text": transcript["text"]})
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"The recipe agent failed: {e}") from e
     recipe["id"] = req.id

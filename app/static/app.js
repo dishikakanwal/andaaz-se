@@ -83,7 +83,8 @@ function ingredientHTML(ing, idx) {
   const unit = ing.unit && !String(ing.amount || "").toLowerCase().includes(ing.unit.toLowerCase()) ? ing.unit : "";
   const amount = [ing.amount, unit].filter(Boolean).join(" ") || "—";
   let chips = `<span class="chip ${esc(ing.precision)}">${esc(LABEL[ing.precision] || ing.precision)}</span>`;
-  if (ing.amount_heard === false) chips += `<span class="chip check">amount not heard in recording</span>`;
+  if (ing.not_said) chips += `<span class="chip check">⚠ not said by the cook (added by the AI)</span>`;
+  else if (ing.amount_heard === false) chips += `<span class="chip check">amount not heard in recording</span>`;
   else if (ing.needs_confirmation) chips += `<span class="chip check">⚠ check with the cook</span>`;
   const est = ing.beginner_estimate ? `<div class="est">Beginner start: ${esc(ing.beginner_estimate)}</div>` : "";
   return `<label class="ing" for="ing-${idx}">
@@ -91,7 +92,7 @@ function ingredientHTML(ing, idx) {
     <div>
       <div class="ing-top"><span class="ing-name">${esc(ing.name)}</span><span class="ing-amt">${esc(amount)}</span></div>
       <div>${chips}</div>
-      <div class="said">She said: “${esc(ing.raw_phrase)}”</div>
+      ${ing.raw_phrase ? `<div class="said">She said: “${esc(ing.raw_phrase)}”</div>` : ""}
       ${est}
     </div></label>`;
 }
@@ -127,12 +128,13 @@ function agentHTML(r) {
   }).join("");
   const check = c ? `<div class="tool"><div class="tool-name">✅ Honesty check (plain code, no AI)</div>
       <ul>
-        <li><b>${c.steps_found_in_recording} of ${c.steps_total}</b> steps match words she actually said</li>
+        <li><b>${c.steps_found_in_recording} of ${c.steps_total}</b> steps found in the recording (her words searched and timed for "Hear her say it")${c.steps_not_checked ? `, ${c.steps_not_checked} not checked (quote not in the recording's script)` : ""}</li>
         <li><b>${c.exact_amounts_checked}</b> exact amount${c.exact_amounts_checked === 1 ? "" : "s"} checked against the recording${c.amounts_not_heard.length
           ? `, <b>${c.amounts_not_heard.length}</b> not heard: ${c.amounts_not_heard.map(esc).join(", ")}` : ", all heard"}</li>
+        ${(c.ingredients_not_said || []).length ? `<li>⚠ <b>${c.ingredients_not_said.length}</b> ingredient the cook never named, flagged on the card: ${c.ingredients_not_said.map(esc).join(", ")}</li>` : "<li>Every ingredient comes from her words</li>"}
       </ul></div>` : "";
   return `<section class="agent"><h3>How the recipe was made</h3>
-    <p class="muted">A Strands agent (AWS open source) wrote this recipe. Before writing, it called these tools:</p>
+    <p class="muted">A Strands agent (AWS open source)${r.model ? ` running on <b>${esc(r.model)}</b>` : ""} wrote this recipe. Before writing, it called these tools:</p>
     ${r.saved_to ? `<p class="muted">The recording, transcript and recipe are stored in Amazon S3 at <code>${esc(r.saved_to)}</code>.</p>` : ""}
     <div class="tools">${rows || "<p class='muted'>The agent called no tools this time.</p>"}${check}</div></section>`;
 }

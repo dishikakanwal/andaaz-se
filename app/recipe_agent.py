@@ -46,7 +46,7 @@ class Step(BaseModel):
         None, description="Your own suggested cue or tip for a beginner, only when the cook gave none"
     )
     start_sec: Optional[float] = Field(None, description="Timestamp (seconds) where the cook said this")
-    raw_quote: str = Field(description="The cook's original words for this step")
+    raw_quote: str = Field(description="The cook's key original words for this step, at most 15 words, copied from the transcript")
 
 
 class Recipe(BaseModel):
@@ -61,6 +61,12 @@ class Recipe(BaseModel):
         default_factory=list,
         description='Transcript words that look wrong, e.g. {"heard": "अद्रग", "likely_meant": "अदरक"}',
     )
+
+
+class save_recipe(Recipe):  # noqa: N801
+    """Strands names the structured-output tool after this class. The model once
+    called "recipe" instead of "Recipe" and Groq rejected the call, so we use a
+    clear snake_case tool name and tell the model to call it by name."""
 
 
 # ---------------------------------------------------------------------------
@@ -85,22 +91,66 @@ Rules:
 
 Tools (use them before you write the recipe):
 14. Call household_measures ONCE with every household or vague measure the cook used (chammach, katori, mutthi, chutki, thoda sa, inch...). Base beginner_estimate on its answers, not on your own guess.
-15. Call find_in_recording ONCE with the cook's original words for every step. Use the returned start_sec. If a phrase is not found, re-check that step: do not keep a step the cook never said.
+15. Copy raw_quote exactly from the transcript: the app checks every quote against the recording afterwards and flags steps it cannot find.
+
+Cues and details:
+18. A cue is anything the cook says about HOW TO KNOW or WHAT TO WATCH: "jab ... ho jaaye", "... tak", "thodi nami rehni chahiye", "zyada mat bhoono warna sakht ho jaayega", "halka golden hone tak". Put it in sensory_cue of that step (in her words, translated simply), not only in the instruction.
+19. "karchhi/करछी" is a ladle or stirring spoon. Never add details she did not say (no "wooden" spoon, no brand, no extra ingredient).
+20. Write questions_for_cook in simple English (Hinglish words are fine), so a beginner can read them.
+
+Finish:
+21. When the recipe is ready, call the tool named exactly save_recipe (lowercase, with the underscore) once, with the whole recipe.
+
+Amounts and ingredients:
+23. amount always holds the number she said, even for household measures: "दो बड़े चम्मच घी" -> amount "2", unit "bada chammach"; "दो चमच बदाम" -> amount "2", unit "chammach".
+24. Only list ingredients she names. Do not add water, salt or anything else she did not say to add.
+
+Keep it short:
+16. raw_quote and raw_phrase: copy a short piece (at most 15 words) EXACTLY from the timestamped transcript, in the SAME script (Devanagari stays Devanagari), character for character. Never retype it in Roman/Hinglish, translate it, or join bits from different places with commas, even if the user's corrections are written in Hinglish. The app searches the recording for this exact text.
+22. List every ingredient separately, even if they are added together (badam, kaju and kishmish are three ingredients). If the same ingredient is used twice for different jobs (ghee for cooking and ghee for frying nuts), list it twice.
+17. instruction: one or two short sentences. Do not repeat the same information in several fields.
 """
 
 
-def build_agent(tools: list | None = None) -> Agent:
+def build_model():
+    """Pick the model behind the Strands agent. Set MODEL_PROVIDER in .env:
+    groq (default, free) or bedrock (Amazon Bedrock, runs on your AWS account)."""
     load_dotenv()
-    model = OpenAIModel(
+    if os.getenv("MODEL_PROVIDER", "groq").lower() == "bedrock":
+        from strands.models.bedrock import BedrockModel
+        # Amazon Nova 2 Lite. From Mumbai (ap-south-1) it is reached through the
+        # "global." cross-region inference profile.
+        return BedrockModel(
+            region_name=os.getenv("AWS_REGION", "ap-south-1"),
+            model_id=os.getenv("BEDROCK_MODEL_ID", "global.amazon.nova-2-lite-v1:0"),
+            max_tokens=int(os.getenv("MAX_TOKENS", "3500")),
+            temperature=0.2,
+        )
+    return OpenAIModel(
         client_args={
             "api_key": os.environ["GROQ_API_KEY"],
             "base_url": "https://api.groq.com/openai/v1",
         },
         # Override in .env with GROQ_MODEL=... if Groq changes its model list
         model_id=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-        params={"temperature": 0.2, "max_tokens": 4000},
+        # reasoning_effort=low: gpt-oss "thinks" before answering, and long thinking
+        # used up the token budget on the 3-minute halwa recording (cut-off JSON).
+        # Groq's free plan allows 8,000 tokens per minute, so keep requests small.
+        params={"temperature": 0.2, "reasoning_effort": "low",
+                "max_tokens": int(os.getenv("MAX_TOKENS", "3500"))},
     )
-    return Agent(model=model, system_prompt=SYSTEM_PROMPT, tools=tools or [], callback_handler=None)
+
+
+def model_name() -> str:
+    """Shown in the UI so viewers can see which model wrote the recipe."""
+    load_dotenv()
+    if os.getenv("MODEL_PROVIDER", "groq").lower() == "bedrock":
+        return "Amazon Bedrock: " + os.getenv("BEDROCK_MODEL_ID", "global.amazon.nova-2-lite-v1:0")
+    return "Groq: " + os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+
+def build_agent(tools: list | None = None) -> Agent:
+    return Agent(model=build_model(), system_prompt=SYSTEM_PROMPT, tools=tools or [], callback_handler=None)
 
 
 def format_transcript(transcript: dict) -> str:
@@ -111,12 +161,19 @@ def format_transcript(transcript: dict) -> str:
 
 def _run_agent(transcript: dict):
     """Run the Strands agent (with its tools). Returns (Recipe, agent)."""
-    prompt = (
-        "Full transcript (may have been corrected by the user; trust it over the timestamped version):\n"
-        + transcript["text"].strip()
-        + "\n\nOriginal machine transcript with timestamps (use only for start_sec):\n"
-        + format_transcript(transcript)
-    )
+    # Send the timestamped transcript once. Only add the full text if the user
+    # edited it, and the corrections box if they used it (halves the prompt size).
+    text = transcript["text"].strip()
+    original = (transcript.get("original_text") or "").strip()
+    parts = ["Transcript with timestamps (seconds):\n" + format_transcript(transcript)]
+    if "original_text" in transcript and text.startswith(original):
+        extra = text[len(original):].strip()  # only the corrections box, if used
+        if extra:
+            parts.append(extra)
+    else:  # text was edited (or we were called without the original): send it too
+        parts.append("The user corrected the transcript; trust this text over the timestamped version "
+                     "(use timestamps only for start_sec):\n" + text)
+    prompt = "\n\n".join(parts)
     segments = transcript.get("segments", [])
     # The model sometimes returns JSON that doesn't match the schema; Groq then
     # rejects it. Retry a couple of times with a fresh agent before giving up.
@@ -124,7 +181,7 @@ def _run_agent(transcript: dict):
     for attempt in range(3):
         try:
             agent = build_agent(make_tools(segments))
-            result = agent(prompt, structured_output_model=Recipe)
+            result = agent(prompt, structured_output_model=save_recipe)
             return result.structured_output, agent
         except Exception as e:  # noqa: BLE001
             last_error = e
@@ -144,6 +201,7 @@ def build_recipe(transcript: dict) -> dict:
     data = recipe.model_dump()
     data["checks"] = honesty_check(data, segments, transcript["text"])
     data["agent_steps"] = agent_steps(agent.messages, segments)
+    data["model"] = model_name()
     return data
 
 

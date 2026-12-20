@@ -13,10 +13,16 @@ from difflib import SequenceMatcher
 from strands import tool
 
 # term (and spellings) -> what a beginner can start with
+# Order matters: the first match wins, so specific terms come before general ones.
+# Hindi spellings vary a lot in speech-to-text (चम्मच / चमच / चमबच), so we match on stems.
 HOUSEHOLD_MEASURES = [
-    (("chhota chammach", "chota chammach", "छोटा चम्मच", "teaspoon", "tsp"), "about 1 teaspoon (5 ml)"),
-    (("bada chammach", "बड़ा चम्मच", "tablespoon", "tbsp"), "about 1 tablespoon (15 ml)"),
-    (("chammach", "chamach", "चम्मच", "spoon"), "a 'chammach' can mean a teaspoon (5 ml) or a tablespoon (15 ml); start with a teaspoon and ask the cook"),
+    (("किलो", "kilo", "kg", "ग्राम", "gram", "ml", "लीटर", "litre", "liter"),
+     "already a standard measure: weigh or measure it as said"),
+    (("chhota chammach", "chota chammach", "छोटा चम", "छोटी चम", "teaspoon", "tsp"), "about 1 teaspoon (5 ml)"),
+    (("bada chammach", "bade chammach", "bada chamach", "bade chamach", "bada cham", "bade cham",
+      "बड़ा चम", "बड़े चम", "बडा चम", "बडे चम", "tablespoon", "tbsp"),
+     "about 1 tablespoon (15 ml) each"),
+    (("chammach", "chamach", "चम्मच", "चमच", "चमबच", "spoon"), "a 'chammach' can mean a teaspoon (5 ml) or a tablespoon (15 ml); start with a teaspoon and ask the cook"),
     (("katori", "कटोरी", "bowl"), "about 150 ml (a small steel katori, roughly 2/3 cup)"),
     (("glass", "gilas", "गिलास"), "about 200-250 ml"),
     (("cup", "kap", "कप"), "a chai cup is about 120-150 ml; a measuring cup is 240 ml"),
@@ -61,8 +67,9 @@ def best_match(phrase: str, segments: list[dict]) -> dict:
     if not target:
         return best
     # try single segments and pairs of neighbouring segments (a sentence can be split)
-    # single segments first, so a tie keeps the exact segment (and its start time)
-    windows = [(i, i) for i in range(len(segments))] + [(i, i + 1) for i in range(len(segments) - 1)]
+    # single segments first, so a tie keeps the exact segment (and its start time);
+    # then up to 8 neighbouring segments, because a sentence is often split
+    windows = [(i, i + k) for k in range(8) for i in range(len(segments) - k)]
     for i, j in windows:
         seg = segments[i]
         text = " ".join(s["text"] for s in segments[i:j + 1])
@@ -106,7 +113,10 @@ def make_tools(segments: list[dict]):
         """
         return {p: best_match(p, segments) for p in phrases}
 
-    return [household_measures, find_in_recording]
+    # find_in_recording is not given to the agent any more: on long recordings the
+    # extra round trip went over Groq's free 8,000 tokens/minute. The same search
+    # now runs in code (honesty_check), for every step, after the agent finishes.
+    return [household_measures]
 
 
 def _amount_said(amount: str, text: str) -> bool:
@@ -124,11 +134,36 @@ def _amount_said(amount: str, text: str) -> bool:
     return True
 
 
+def _devanagari(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u097f" for ch in text)
+
+
+def first_number(text: str) -> str | None:
+    """The first amount the cook said in a phrase: 'दो बड़े चम्मच' -> '2'."""
+    t = text.lower()
+    best = None
+    for value, words in NUMBER_WORDS.items():
+        for w in words:
+            m = re.search(rf"(?<!\w){re.escape(w.lower())}(?!\w)", t)
+            if m and (best is None or m.start() < best[0]):
+                best = (m.start(), value)
+    return best[1] if best else None
+
+
 def honesty_check(recipe: dict, segments: list[dict], full_text: str) -> dict:
     """Plain code, no AI: check the recipe against the recording. Edits recipe in place."""
     full_norm = _clean(full_text)
     quotes_found = 0
+    not_checked = 0
+    hindi_recording = any(_devanagari(s.get("text", "")) for s in segments)
     for step in recipe["steps"]:
+        quote = step.get("raw_quote", "")
+        if hindi_recording and quote and not _devanagari(quote):
+            # The model retyped the quote in Roman letters, so we cannot compare it
+            # with the Devanagari transcript. Say so instead of a false "not found".
+            step["heard"] = None
+            not_checked += 1
+            continue
         m = best_match(step.get("raw_quote", ""), segments)
         in_text = bool(step.get("raw_quote")) and _clean(step["raw_quote"]) in full_norm
         step["heard"] = m["found"] or in_text
@@ -136,7 +171,22 @@ def honesty_check(recipe: dict, segments: list[dict], full_text: str) -> dict:
             step["start_sec"] = m["start_sec"]  # trust the recording, not the model's guess
         quotes_found += step["heard"]
     not_said = []
+    never_named = []
     for ing in recipe["ingredients"]:
+        phrase = (ing.get("raw_phrase") or "").strip()
+        if not phrase:
+            # The AI added an ingredient without any words from the cook.
+            ing["not_said"] = True
+            ing["needs_confirmation"] = True
+            never_named.append(ing["name"])
+            continue
+        if not ing.get("amount"):
+            # The AI sometimes drops the number ("दो बड़े चम्मच" -> no amount).
+            # Read it back from her own words instead of leaving it blank.
+            n = first_number(phrase)
+            if n:
+                ing["amount"] = n
+                ing["amount_from_her_words"] = True
         if ing.get("amount") and ing.get("precision") == "exact":
             ok = _amount_said(ing["amount"], ing.get("raw_phrase", "") + " " + full_text)
             ing["amount_heard"] = ok
@@ -146,8 +196,10 @@ def honesty_check(recipe: dict, segments: list[dict], full_text: str) -> dict:
     return {
         "steps_total": len(recipe["steps"]),
         "steps_found_in_recording": quotes_found,
+        "steps_not_checked": not_checked,
         "exact_amounts_checked": sum(1 for i in recipe["ingredients"] if "amount_heard" in i),
         "amounts_not_heard": not_said,
+        "ingredients_not_said": never_named,
     }
 
 
