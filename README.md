@@ -135,7 +135,10 @@ What the halwa test showed (3 runs on the same recording):
 
 ## AI tools used
 
-- **Claude Code (Anthropic):** [describe honestly how you used it]
+- **Claude Code (Anthropic):** 
+- Code Assistance: Claude helped in writing the FastAPI server, HTML/CSS/JS UI, Strands agent and Streamlit backup.
+- Debugging: Claude helped identify and fix errors related to token limits, tool names, romanised quotes, and hallucinated ingredients.
+
 - Inside the app: **Whisper large-v3** (speech-to-text) and **gpt-oss-120b** (the model behind the agent), both run on Groq's free API.
 
 ## Credits
