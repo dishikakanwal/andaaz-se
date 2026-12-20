@@ -5,6 +5,15 @@
 Built for **AWS Winter Hacks 2026** (WeMakeDevs x AWS).
 **Watch the 3-minute demo:** [link]
 
+### At a glance
+
+| | |
+|---|---|
+| **Who it's for** | Students and anyone living away from home who want a family recipe the way Mummy makes it |
+| **What it does** | Turns a spoken Hindi/Hinglish recipe into a recipe card that keeps vague amounts honest ("andaaz se") and flags anything the AI made up |
+| **Built on AWS** | **Strands Agents** (AWS open source): a tool-using agent with structured output. **Amazon S3**: a private bucket that stores every recording, transcript and recipe |
+| **Results** | Halwa recording (3 min 15 s): 8 of 8 ingredients, 14 of 14 steps found in the recording, the 1 invented ingredient flagged. Chai (74 s): 6 of 6, 9 of 9 |
+
 ---
 
 ## The problem, in one story
