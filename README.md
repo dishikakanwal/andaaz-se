@@ -3,7 +3,7 @@
 **Turn Mummy's cooking talk into a recipe you can actually follow.**
 
 Built for **AWS Winter Hacks 2026** (WeMakeDevs x AWS).
-**Watch the 3-minute demo:** [link]
+**Watch the 3-minute demo:** https://youtu.be/59ESVYfYXR4
 
 ### At a glance
 
