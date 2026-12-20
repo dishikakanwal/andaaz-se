@@ -107,12 +107,12 @@ The hackathon counts AWS open-source tools as well as AWS cloud services, and sc
 
 ## How well does it work?
 
-Tested on two real recordings. "Invented" means the app added something the cook never said.
+Tested on two real recordings. "Invented" means the app added something the cook never said. Both recordings are in my voice: the halwa is my mom's recipe, spoken the way she tells it.
 
 | Recording | Ingredients the cook named | Captured with her amount | Missed | Invented by the AI | Steps found in the recording |
 |---|---|---|---|---|---|
 | Chai, my voice, 74 s | 6 | 6 | 0 | 0 | 9 of 9 |
-| Gajar ka halwa, my mom, 3 min 15 s | 8 | 8 | 0 | 1 ("water as needed"), **flagged by the honesty check** | 14 of 14 |
+| Gajar ka halwa, my mom's recipe in my voice, 3 min 15 s | 8 | 8 | 0 | 1 ("water as needed"), **flagged by the honesty check** | 14 of 14 |
 
 What the halwa test showed (3 runs on the same recording):
 - **Speech-to-text** (Whisper) got every number right (1 kilo, 2 bade chammach, 1 cup / 200 g, 250 g, 2 chammach), but misheard about 8 words ("काजर" for गाजर, "कीपी खल जाए" for घी पिघल जाए, "विटा" for बेटा) and **lost 15 seconds** (1:27 to 1:42, two cooking steps). Typing those back in the Hinglish corrections box fixed all of it.
